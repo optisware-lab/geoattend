@@ -43,7 +43,15 @@ export const authSession = {
     if (!token) return;
     write(authSession.remembered() ? window.localStorage : window.sessionStorage, 'token', token);
   },
-  clear() { remove('token'); remove('user'); },
+  clear() {
+    remove('token'); remove('user');
+    // Live pages' saved lists (staff names, phones): never left for the next person
+    [window.localStorage, window.sessionStorage].forEach((st) => {
+      try {
+        Object.keys(st).filter((k) => k.startsWith('live:')).forEach((k) => st.removeItem(k));
+      } catch { /* ignore */ }
+    });
+  },
 };
 
 // Attach token to requests

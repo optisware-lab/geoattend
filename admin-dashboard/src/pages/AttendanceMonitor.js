@@ -1,11 +1,12 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { FiRefreshCw, FiSearch, FiPhone, FiClock, FiUserX, FiCheckCircle, FiAlertCircle, FiMapPin, FiCalendar, FiCameraOff } from 'react-icons/fi';
 import { getRealTimeAttendance, getStaff, getAllLeaves } from '../services/api';
 import { useInstitutionType } from '../components/useInstitution';
 import { PageHeader, Avatar, Badge, EmptyState, useAutoRefresh, useNow } from '../components/ui';
+import { readToday, saveToday, failureKind, useOnReconnect, LiveStatus, OfflineBanner } from '../components/liveData';
 import CheckInSelfie from '../components/CheckInSelfie';
-import { formatDateLong, formatTime, formatDuration, formatDateRange, timeAgo, toDate } from '../utils/format';
+import { formatDateLong, formatTime, formatDuration, formatDateRange, toDate } from '../utils/format';
 
 const VIEWS = [
   { key: 'all', label: 'Signed in' },
@@ -30,15 +31,22 @@ export default function AttendanceMonitor() {
   const setView = (key) => setParams(key === 'all' ? {} : { view: key }, { replace: true });
 
   const now = useNow(30000);
-  const [records, setRecords] = useState([]);
-  const [staff, setStaff] = useState([]);
-  const [leaves, setLeaves] = useState([]);
+  // Today's list from the last time it loaded on this device: shown at once,
+  // and while there is no internet, instead of an empty page
+  const [saved] = useState(() => readToday('attendance'));
+  const [records, setRecords] = useState(() => saved?.data.records || []);
+  const [staff, setStaff] = useState(() => saved?.data.staff || []);
+  const [leaves, setLeaves] = useState(() => saved?.data.leaves || []);
   const { leaveEnabled } = useInstitutionType();
   const views = VIEWS.filter((v) => leaveEnabled || v.key !== 'leave');
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(false);
-  const [loaded, setLoaded] = useState(false);
-  const [updatedAt, setUpdatedAt] = useState(null);
+  const [loaded, setLoaded] = useState(Boolean(saved));
+  // When the sign-in list last really came from the server (not when we last tried)
+  const [updatedAt, setUpdatedAt] = useState(() => (saved ? new Date(saved.savedAt) : null));
+  const [problem, setProblem] = useState(null); // null | 'offline' | 'server'
+  const current = useRef();
+  current.current = { staff, leaves };
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -47,15 +55,30 @@ export default function AttendanceMonitor() {
       getStaff({ status: 'active', limit: 2000 }),
       getAllLeaves({ status: 'approved', limit: 200 }),
     ]);
-    if (r.status === 'fulfilled' && Array.isArray(r.value.data)) setRecords(r.value.data);
-    if (s.status === 'fulfilled') setStaff(s.value.data.staff || []);
-    if (l.status === 'fulfilled') setLeaves(l.value.data.leaves || []);
-    setUpdatedAt(new Date());
+    const nextStaff = s.status === 'fulfilled' ? (s.value.data.staff || []) : current.current.staff;
+    const nextLeaves = l.status === 'fulfilled' ? (l.value.data.leaves || []) : current.current.leaves;
+    setStaff(nextStaff);
+    setLeaves(nextLeaves);
+    if (r.status === 'fulfilled' && Array.isArray(r.value.data)) {
+      setRecords(r.value.data);
+      setUpdatedAt(new Date());
+      setProblem(null);
+      saveToday('attendance', {
+        records: r.value.data,
+        // Only what this page shows, so the saved copy stays small
+        staff: nextStaff.map(({ id, first_name, last_name, staff_id, department, phone, profile_photo_url, counts_in_attendance }) => (
+          { id, first_name, last_name, staff_id, department, phone, profile_photo_url, counts_in_attendance })),
+        leaves: nextLeaves,
+      });
+    } else {
+      setProblem(failureKind(r.reason));
+    }
     setLoading(false);
     setLoaded(true);
   }, []);
 
   useAutoRefresh(load, 30000);
+  useOnReconnect(load);
 
   const groups = useMemo(() => {
     const today = new Date();
@@ -88,9 +111,7 @@ export default function AttendanceMonitor() {
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             {formatDateLong(now)}
             <span style={{ color: '#cfd6dd' }}>|</span>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-              <span className="ga-live-dot" /> Updates every 30 s · last {updatedAt ? timeAgo(updatedAt) : '...'}
-            </span>
+            <LiveStatus updatedAt={updatedAt} problem={problem} label="Updates every 30 s" />
           </span>
         )}
         actions={(
@@ -99,6 +120,8 @@ export default function AttendanceMonitor() {
           </button>
         )}
       />
+
+      <OfflineBanner problem={problem} updatedAt={updatedAt} onRetry={load} retrying={loading} />
 
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 14 }}>
         {views.map((v) => (
@@ -123,6 +146,11 @@ export default function AttendanceMonitor() {
       {!loaded ? (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(340px, 100%), 1fr))', gap: 12 }}>
           {[0, 1, 2, 3, 4, 5].map((i) => <div key={i} className="ga-skeleton" style={{ height: 78 }} />)}
+        </div>
+      ) : problem && !updatedAt ? (
+        // Nothing loaded today: an empty list here would wrongly read as "nobody came"
+        <div className="ga-card">
+          <EmptyState icon={FiClock} title="Can't show today's attendance yet" text="Connect to the internet to load who has signed in." />
         </div>
       ) : list.length === 0 ? (
         <div className="ga-card">

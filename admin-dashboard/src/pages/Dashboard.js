@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Line, Doughnut } from 'react-chartjs-2';
 import { Chart as ChartJS, CategoryScale, LinearScale, PointElement, LineElement, ArcElement, Title, Tooltip, Legend, Filler } from 'chart.js';
@@ -11,7 +11,8 @@ import {
 } from '../services/api';
 import { useInstitutionType } from '../components/useInstitution';
 import { PageHeader, StatCard, Card, Avatar, Badge, EmptyState, useIsMobile, useNow, useAutoRefresh } from '../components/ui';
-import { formatDateLong, formatTime, formatClock, greeting, timeAgo, toDate } from '../utils/format';
+import { readToday, saveToday, failureKind, useOnReconnect, LiveStatus, OfflineBanner } from '../components/liveData';
+import { formatDateLong, formatTime, formatClock, greeting, toDate } from '../utils/format';
 
 ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, ArcElement, Title, Tooltip, Legend, Filler);
 
@@ -54,15 +55,22 @@ export default function Dashboard() {
   const now = useNow(30000);
   const user = useMemo(() => { try { return JSON.parse(localStorage.getItem('user')) || {}; } catch { return {}; } }, []);
 
-  const [stats, setStats] = useState(null);
-  const [weekly, setWeekly] = useState([]);
-  const [leaveStats, setLeaveStats] = useState(null);
+  // Today's figures from the last time they loaded on this device: shown at
+  // once, and while there is no internet, instead of blanks
+  const [saved] = useState(() => readToday('dashboard'));
+  const [stats, setStats] = useState(() => saved?.data.stats || null);
+  const [weekly, setWeekly] = useState(() => saved?.data.weekly || []);
+  const [leaveStats, setLeaveStats] = useState(() => saved?.data.leaveStats || null);
   const { leaveEnabled } = useInstitutionType();
-  const [recent, setRecent] = useState([]);
-  const [rules, setRules] = useState(null);
+  const [recent, setRecent] = useState(() => saved?.data.recent || []);
+  const [rules, setRules] = useState(() => saved?.data.rules || null);
   const [subscription, setSubscription] = useState(null);
-  const [updatedAt, setUpdatedAt] = useState(null);
+  // When the figures last really came from the server (not when we last tried)
+  const [updatedAt, setUpdatedAt] = useState(() => (saved ? new Date(saved.savedAt) : null));
+  const [problem, setProblem] = useState(null); // null | 'offline' | 'server'
   const [refreshing, setRefreshing] = useState(false);
+  const current = useRef();
+  current.current = { weekly, leaveStats, recent, rules };
 
   const load = useCallback(async () => {
     setRefreshing(true);
@@ -70,17 +78,30 @@ export default function Dashboard() {
       getDashboardStats(), getWeeklySummary(), getLeaveStats(), getRealTimeAttendance(), getAttendanceRules(), getSubscriptionStatus(),
     ]);
     const [s, w, l, r, ru, sub] = results.map((x) => (x.status === 'fulfilled' ? x.value.data : undefined));
-    if (s) setStats(s);
-    if (Array.isArray(w)) setWeekly(w);
-    if (l) setLeaveStats(l);
-    if (Array.isArray(r)) setRecent(r);
-    if (ru) setRules(ru);
+    const next = {
+      weekly: Array.isArray(w) ? w : current.current.weekly,
+      leaveStats: l || current.current.leaveStats,
+      recent: Array.isArray(r) ? r : current.current.recent,
+      rules: ru || current.current.rules,
+    };
+    setWeekly(next.weekly);
+    setLeaveStats(next.leaveStats);
+    setRecent(next.recent);
+    setRules(next.rules);
     if (sub) setSubscription(sub.subscription || null);
-    setUpdatedAt(new Date());
+    if (s) {
+      setStats(s);
+      setUpdatedAt(new Date());
+      setProblem(null);
+      saveToday('dashboard', { stats: s, ...next });
+    } else {
+      setProblem(failureKind(results[0].reason));
+    }
     setRefreshing(false);
   }, []);
 
   useAutoRefresh(load, 60000);
+  useOnReconnect(load);
 
   const total = stats?.totalStaff || 0;
   const present = stats?.presentToday || 0;
@@ -147,9 +168,7 @@ export default function Dashboard() {
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             {formatDateLong(now)}
             <span style={{ color: '#cfd6dd' }}>|</span>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-              <span className="ga-live-dot" /> Live · updated {updatedAt ? timeAgo(updatedAt) : '...'}
-            </span>
+            <LiveStatus updatedAt={updatedAt} problem={problem} label="Live" />
           </span>
         )}
         actions={(
@@ -163,6 +182,8 @@ export default function Dashboard() {
           </>
         )}
       />
+
+      <OfflineBanner problem={problem} updatedAt={updatedAt} onRetry={load} retrying={refreshing} />
 
       <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'repeat(2, minmax(0, 1fr))' : 'repeat(4, minmax(0, 1fr))', gap: 14, marginBottom: 18 }}>
         <StatCard label="Total staff" value={firstLoad ? '–' : total} hint="Active accounts" icon={FiUsers} color="#3498db" onClick={() => navigate('/manage-staff')} />
@@ -185,7 +206,12 @@ export default function Dashboard() {
 
       <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'minmax(0, 1.15fr) minmax(0, 1fr)', gap: 18, marginBottom: 18 }}>
         <Card title="Needs your attention" icon={FiAlertCircle}>
-          {attention.length === 0 ? (
+          {attention.length === 0 && firstLoad ? (
+            // Nothing loaded yet: "All clear" would be a guess
+            <div style={{ padding: '14px', borderRadius: 11, background: '#f4f6f7', color: '#7f8c8d', fontSize: 13 }}>
+              {problem ? 'Connect to the internet to check what needs your attention.' : 'Checking...'}
+            </div>
+          ) : attention.length === 0 ? (
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '14px', borderRadius: 11, background: '#e8f6ee', color: '#1e8449' }}>
               <FiCheckCircle size={22} />
               <div>
@@ -211,7 +237,9 @@ export default function Dashboard() {
           icon={FiActivity}
           action={<button type="button" className="ga-btn ga-btn-sm" onClick={() => navigate('/attendance')}>See all</button>}
         >
-          {recent.length === 0 ? (
+          {recent.length === 0 && firstLoad && problem ? (
+            <EmptyState icon={FiClock} title="Can't show sign-ins yet" text="Connect to the internet to load today's sign-ins." />
+          ) : recent.length === 0 ? (
             <EmptyState icon={FiClock} title="No sign-ins yet today" text={rules?.work_start_time ? `Work starts at ${formatClock(rules.work_start_time)}` : undefined} />
           ) : (
             <div>
