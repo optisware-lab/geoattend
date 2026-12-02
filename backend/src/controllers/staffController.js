@@ -4,6 +4,7 @@ const { formatName } = require('../utils/names');
 const { normalizeGender } = require('../utils/gender');
 const { v4: uuidv4 } = require('uuid');
 const { generateQRCode } = require('../utils/qrcode');
+const { encrypt } = require('../utils/credentialsCrypto');
 
 exports.getAllStaff = async (req, res) => {
   try {
@@ -220,7 +221,7 @@ exports.resetPassword = async (req, res) => {
     }
 
     const existing = await req.tenantDb.query(
-      'SELECT id FROM staff WHERE id = $1 AND institution_id = $2',
+      'SELECT id, staff_id FROM staff WHERE id = $1 AND institution_id = $2',
       [id, institutionId]
     );
 
@@ -234,6 +235,14 @@ exports.resetPassword = async (req, res) => {
       'UPDATE staff SET password_hash = $1, token_version = token_version + 1, updated_at = NOW() WHERE id = $2',
       [passwordHash, id]
     );
+
+    // If this is the school's main admin, keep the password the super admin
+    // sees in step, or it would hand out the old one that no longer works.
+    await req.tenantDb.query(
+      `UPDATE institution_admin_credentials SET admin_password = $1, updated_at = NOW()
+       WHERE institution_id = $2 AND admin_staff_id = $3`,
+      [encrypt(newPassword), institutionId, existing.rows[0].staff_id]
+    ).catch(err => console.error('Reset password: update saved admin credentials error:', err.message));
 
     res.json({ message: 'Password reset successfully' });
   } catch (err) {
