@@ -80,6 +80,16 @@ npm run dev        # Start development server (port 5000)
 
 Default admin login: `ADMIN001` / `Admin@123`
 
+#### Sales demo institution
+
+`npm run demo` (in `backend/`) creates or refreshes **GeoAttend Demo** (code `DEMO`):
+10 staff, the last 14 working days of sign-ins, leave requests, a 365-day trial and a
+50 km geofence around Accra, so a live sign-in works anywhere in Accra or Tema.
+It prints the dashboard admin login and the phone login (`DEMO001`) the first time.
+Run it again before a meeting to bring the history up to today and close any
+sign-in left open at the last demo. Options: `--dry-run`, `--type school`,
+`--new-passwords`, `--lat`, `--lng`, `--radius`. It never touches other institutions.
+
 ### 3. Admin Dashboard
 
 ```bash
