@@ -121,6 +121,9 @@ export const updateAttendanceRules = (data, params) => api.put('/institutions/ru
 // Long timeout: the free Render instance can take ~50s to wake up
 export const createInstitution = (data) => api.post('/institutions', data, { timeout: 90000 });
 export const getAllInstitutions = () => api.get('/institutions');
+// Excel workbook tracking every institution since it started; excludeFirstDay leaves out the installation day
+export const downloadInstitutionTracking = (excludeFirstDay) =>
+  api.get('/institutions/tracking-report', { params: { excludeFirstDay }, responseType: 'blob' });
 export const deleteInstitution = (id) => api.delete(`/institutions/${id}`);
 // School or business (schools don't use leave requests)
 export const setInstitutionType = (id, type) => api.put(`/institutions/${id}/type`, { type });

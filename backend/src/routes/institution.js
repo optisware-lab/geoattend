@@ -1,5 +1,6 @@
 const router = require('express').Router();
 const institutionController = require('../controllers/institutionController');
+const trackingController = require('../controllers/trackingController');
 const { authenticate, requireAdmin, requireSuperAdmin } = require('../middleware/auth');
 const { requireActiveSubscription } = require('../middleware/subscription');
 const { auditMiddleware } = require('../middleware/audit');
@@ -28,6 +29,7 @@ router.put('/staff-ids', requireAdmin, auditMiddleware('renumber_staff_ids', 'in
 
 // Super admin only
 router.get('/', requireSuperAdmin, institutionController.getAllInstitutions);
+router.get('/tracking-report', requireSuperAdmin, trackingController.getTrackingReport);
 router.post('/', requireSuperAdmin, institutionController.createInstitution);
 router.delete('/:id', requireSuperAdmin, institutionController.deleteInstitution);
 router.post('/:id/extend-trial', requireSuperAdmin, institutionController.extendTrial);

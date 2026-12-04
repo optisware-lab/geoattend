@@ -1,11 +1,11 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { toast } from 'react-toastify';
 import { useNavigate } from 'react-router-dom';
-import { FiSearch, FiMapPin, FiUsers, FiCopy, FiEye, FiEyeOff, FiRefreshCw, FiLock, FiTrash2, FiShield, FiHome, FiCheckCircle, FiClock, FiAlertTriangle, FiPlusCircle, FiCalendar } from 'react-icons/fi';
+import { FiSearch, FiMapPin, FiUsers, FiCopy, FiEye, FiEyeOff, FiRefreshCw, FiLock, FiTrash2, FiShield, FiHome, FiCheckCircle, FiClock, FiAlertTriangle, FiPlusCircle, FiCalendar, FiDownload } from 'react-icons/fi';
 import { PageHeader, StatCard } from '../components/ui';
 import { formatDate, timeAgo } from '../utils/format';
 import InstitutionLogo from '../components/InstitutionLogo';
-import { getAllInstitutions, getInstitutionAdminCredentials, createInstitutionAdminCredentials, deleteInstitution, extendInstitutionTrial, setInstitutionType } from '../services/api';
+import { getAllInstitutions, getInstitutionAdminCredentials, createInstitutionAdminCredentials, deleteInstitution, extendInstitutionTrial, setInstitutionType, downloadInstitutionTracking } from '../services/api';
 
 const styles = {
   header: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' },
@@ -137,6 +137,25 @@ export default function Institutions() {
   const navigate = useNavigate();
   const [statusFilter, setStatusFilter] = useState('');
   const [sortBy, setSortBy] = useState('newest');
+  const [skipInstallDay, setSkipInstallDay] = useState(true);
+  const [downloading, setDownloading] = useState(false);
+
+  const downloadTracking = async () => {
+    setDownloading(true);
+    try {
+      const res = await downloadInstitutionTracking(skipInstallDay);
+      const url = URL.createObjectURL(res.data);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `geoattend_institution_tracking_${new Date().toISOString().slice(0, 10)}.xlsx`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch {
+      toast.error('Could not download the tracking sheet. Please try again.');
+    } finally {
+      setDownloading(false);
+    }
+  };
   const [institutions, setInstitutions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -386,7 +405,18 @@ export default function Institutions() {
       <PageHeader
         title="Institutions"
         subtitle={`${overview.total} institutions · ${overview.members} member accounts · ${overview.newThisMonth} joined this month`}
-        actions={<button type="button" className="ga-btn ga-btn-primary" onClick={() => navigate('/institutions/new')}><FiPlusCircle size={14} /> New institution</button>}
+        actions={(
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+            <label style={{ fontSize: 13, color: '#566573', display: 'inline-flex', alignItems: 'center', gap: 6 }} title="Each institution's first day of sign-ins is the setup day, so it is not a normal working day">
+              <input type="checkbox" checked={skipInstallDay} onChange={e => setSkipInstallDay(e.target.checked)} />
+              Leave out installation day
+            </label>
+            <button type="button" className="ga-btn" onClick={downloadTracking} disabled={downloading}>
+              <FiDownload size={14} /> {downloading ? 'Preparing...' : 'Download tracking (Excel)'}
+            </button>
+            <button type="button" className="ga-btn ga-btn-primary" onClick={() => navigate('/institutions/new')}><FiPlusCircle size={14} /> New institution</button>
+          </div>
+        )}
       />
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 14, marginBottom: 18 }}>
