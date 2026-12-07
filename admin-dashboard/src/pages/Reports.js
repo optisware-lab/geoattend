@@ -11,6 +11,7 @@ import { PageHeader, Badge } from '../components/ui';
 import WeekByWeek from '../components/WeekByWeek';
 import AbsenceReport from '../components/AbsenceReport';
 import DateField from '../components/DateField';
+import { CorrectCheckInDialog, CorrectedBadge } from '../components/CorrectCheckIn';
 import { formatDate, formatDateTime, formatDateRange, formatDay, formatTime, formatDuration, daysInclusive, toInputDate } from '../utils/format';
 
 // Longest period a report can cover (the server enforces the same limit)
@@ -176,6 +177,7 @@ export default function Reports() {
   const [savingTerm, setSavingTerm] = useState(false);
 
   const [records, setRecords] = useState([]);
+  const [correcting, setCorrecting] = useState(null); // record whose sign-in time is being corrected
   const [fraudEvents, setFraudEvents] = useState([]);
   const [geofenceEvents, setGeofenceEvents] = useState([]);
   const [weekly, setWeekly] = useState(null);
@@ -564,9 +566,22 @@ export default function Reports() {
                   <td>{hours ? formatDuration(hours) : '-'}</td>
                   <td style={{ textTransform: 'capitalize' }}>{r.check_in_method ? r.check_in_method.replace('_', ' ') : '-'}</td>
                   <td>
-                    {status === 'absent' ? <Badge tone="red">Absent</Badge>
-                      : status === 'late' ? <Badge tone="orange">Late</Badge>
-                        : <Badge tone="green">On time</Badge>}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                      {status === 'absent' ? <Badge tone="red">Absent</Badge>
+                        : status === 'late' ? <Badge tone="orange">Late</Badge>
+                          : <Badge tone="green">On time</Badge>}
+                      <CorrectedBadge record={r} />
+                      {status !== 'absent' && r.id && (
+                        <button
+                          type="button"
+                          className="ga-btn ga-btn-sm"
+                          title="Correct the sign-in time, e.g. if they arrived on time but could not sign in"
+                          onClick={() => setCorrecting(r)}
+                        >
+                          Correct
+                        </button>
+                      )}
+                    </div>
                   </td>
                 </tr>
               );
@@ -577,6 +592,13 @@ export default function Reports() {
           </tbody>
         </table>
       </div>
+      {correcting && (
+        <CorrectCheckInDialog
+          record={correcting}
+          onClose={() => setCorrecting(null)}
+          onSaved={(saved) => setRecords((rs) => rs.map((x) => (x.id === saved.id ? { ...x, ...saved } : x)))}
+        />
+      )}
 
       <div style={{ marginTop: 24 }}>
         <h2 style={{ fontSize: 18, marginBottom: 10, display: 'flex', alignItems: 'center', gap: 8 }}>

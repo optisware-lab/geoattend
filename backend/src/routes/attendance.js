@@ -23,6 +23,7 @@ router.get('/my-attendance', attendanceController.getMyAttendance);
 router.get('/today', attendanceController.getTodayStatus);
 router.get('/weekly-stats', attendanceController.getWeeklyStats);
 router.get('/records/:id/selfie', requireAdmin, attendanceController.getCheckInSelfie);
+router.put('/records/:id/check-in-time', requireAdmin, attendanceController.correctCheckInTime);
 
 // Map multer errors to JSON the app can display
 // eslint-disable-next-line no-unused-vars

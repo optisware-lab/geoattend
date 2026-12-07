@@ -204,6 +204,7 @@ exports.getAttendanceReport = async (req, res) => {
     let query = `
       SELECT ar.id, ar.date, ar.check_in_time, ar.check_out_time, ar.check_in_method, ar.is_late,
              ar.premises_left_at, ar.premises_returned_at,
+             ar.original_check_in_time, ar.corrected_at, ar.correction_reason,
              s.staff_id, s.first_name, s.last_name, s.department, s.position
       FROM staff s
       LEFT JOIN attendance_records ar ON ${joinConditions}

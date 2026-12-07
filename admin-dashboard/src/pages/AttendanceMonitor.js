@@ -1,11 +1,12 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { FiRefreshCw, FiSearch, FiPhone, FiClock, FiUserX, FiCheckCircle, FiAlertCircle, FiMapPin, FiCalendar, FiCameraOff } from 'react-icons/fi';
+import { FiRefreshCw, FiSearch, FiPhone, FiClock, FiUserX, FiCheckCircle, FiAlertCircle, FiMapPin, FiCalendar, FiCameraOff, FiEdit3 } from 'react-icons/fi';
 import { getRealTimeAttendance, getStaff, getAllLeaves } from '../services/api';
 import { useInstitutionType } from '../components/useInstitution';
 import { PageHeader, Avatar, Badge, EmptyState, useAutoRefresh, useNow } from '../components/ui';
 import { readToday, saveToday, failureKind, useOnReconnect, LiveStatus, OfflineBanner } from '../components/liveData';
 import CheckInSelfie from '../components/CheckInSelfie';
+import { CorrectCheckInDialog, CorrectedBadge } from '../components/CorrectCheckIn';
 import { formatDateLong, formatTime, formatDuration, formatDateRange, toDate } from '../utils/format';
 
 const VIEWS = [
@@ -45,6 +46,7 @@ export default function AttendanceMonitor() {
   // When the sign-in list last really came from the server (not when we last tried)
   const [updatedAt, setUpdatedAt] = useState(() => (saved ? new Date(saved.savedAt) : null));
   const [problem, setProblem] = useState(null); // null | 'offline' | 'server'
+  const [correcting, setCorrecting] = useState(null); // record whose sign-in time is being corrected
   const current = useRef();
   current.current = { staff, leaves };
 
@@ -209,6 +211,15 @@ export default function AttendanceMonitor() {
                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
                   {out ? <Badge tone="gray" icon={FiCheckCircle}>Left</Badge> : <Badge tone="green">On site</Badge>}
                   {r.is_late && <Badge tone="orange" icon={FiAlertCircle}>Late</Badge>}
+                  <CorrectedBadge record={r} />
+                  <button
+                    type="button"
+                    className="ga-btn ga-btn-sm"
+                    title="Correct the sign-in time, e.g. if they arrived on time but could not sign in"
+                    onClick={() => setCorrecting(r)}
+                  >
+                    <FiEdit3 size={12} /> Correct time
+                  </button>
                   {r.check_in_selfie === 'missing' && (
                     <span title="Signed in without a photo (older app version). Ask them to update GeoAttend.">
                       <Badge tone="red" icon={FiCameraOff}>No photo</Badge>
@@ -219,6 +230,10 @@ export default function AttendanceMonitor() {
             );
           })}
         </div>
+      )}
+
+      {correcting && (
+        <CorrectCheckInDialog record={correcting} onClose={() => setCorrecting(null)} onSaved={load} />
       )}
     </div>
   );

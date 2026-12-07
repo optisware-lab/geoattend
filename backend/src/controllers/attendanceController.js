@@ -3,6 +3,7 @@ const { normalizeInstitutionType, guessInstitutionType, leaveEnabledFor } = requ
 const { decodeQrFromBuffer } = require('../utils/qrDecoder');
 const { normalizeSelfie, SELFIE_RETENTION_DAYS } = require('../utils/selfie');
 const { sendServerError } = require('../utils/serverError');
+const { logAudit } = require('../middleware/audit');
 
 async function logFraudEvent(db, { institutionId, staffUuid, eventType, details, ipAddress }) {
   try {
@@ -631,6 +632,95 @@ exports.getCheckInSelfie = async (req, res) => {
     res.send(result.rows[0].image);
   } catch (err) {
     console.error('Get sign-in photo error:', err);
+    res.status(500).json({ error: 'Server error' });
+  }
+};
+
+const HHMM = /^([01]\d|2[0-3]):([0-5]\d)$/;
+const toMinutes = (hhmm) => {
+  const [h, m] = String(hhmm).split(':').map(Number);
+  return h * 60 + m;
+};
+
+/**
+ * Admin: correct a sign-in time, e.g. when a staff member was on time but
+ * could not sign in (app or account trouble). The time the phone recorded is
+ * kept in original_check_in_time (the first one, if corrected again), "late"
+ * is worked out again from the attendance rules, and the change is audited
+ * with the admin and the reason.
+ *
+ * Body: { time: "HH:MM" (same day as the record), reason }.
+ */
+exports.correctCheckInTime = async (req, res) => {
+  const db = req.tenantDb;
+  try {
+    const institutionId = req.user.institution_id;
+    const time = String(req.body?.time || '').trim();
+    const reason = String(req.body?.reason || '').trim();
+    if (!HHMM.test(time)) return res.status(400).json({ error: 'Enter the sign-in time as HH:MM, e.g. 07:45.' });
+    if (reason.length < 3) return res.status(400).json({ error: 'Give a reason for the correction.' });
+    if (reason.length > 300) return res.status(400).json({ error: 'Keep the reason under 300 characters.' });
+
+    const found = await db.query(
+      `SELECT ar.id, to_char(ar.date, 'YYYY-MM-DD') AS day, to_char(ar.check_in_time, 'HH24:MI') AS old_time,
+              ar.is_late, s.staff_id, s.first_name, s.last_name
+         FROM attendance_records ar JOIN staff s ON s.id = ar.staff_uuid
+        WHERE ar.id = $1 AND ar.institution_id = $2`,
+      [req.params.id, institutionId]
+    );
+    if (found.rows.length === 0) return res.status(404).json({ error: 'Attendance record not found' });
+    const record = found.rows[0];
+
+    const rulesResult = await db.query(
+      "SELECT work_start_time, late_threshold_minutes FROM attendance_rules WHERE institution_id = $1 AND member_type = 'staff'",
+      [institutionId]
+    );
+    const rules = rulesResult.rows[0];
+    // Same rule as sign-in: late once past start time + late threshold
+    const isLate = rules?.work_start_time
+      ? toMinutes(String(rules.work_start_time).slice(0, 5)) + (rules.late_threshold_minutes || 0) < toMinutes(time)
+      : record.is_late;
+
+    const newCheckIn = `${record.day} ${time}:00`;
+    const updated = await db.query(
+      `UPDATE attendance_records SET
+         original_check_in_time = COALESCE(original_check_in_time, check_in_time),
+         check_in_time = $1::timestamp,
+         is_late = $2,
+         corrected_by = $3,
+         corrected_at = NOW(),
+         correction_reason = $4
+       WHERE id = $5 AND institution_id = $6
+         AND $1::timestamp <= NOW()::timestamp
+         AND (check_out_time IS NULL OR check_out_time > $1::timestamp)
+       RETURNING *`,
+      [newCheckIn, isLate, req.user.id, reason, record.id, institutionId]
+    );
+    if (updated.rows.length === 0) {
+      return res.status(400).json({ error: 'The sign-in time must be earlier than the sign-out time and not in the future.' });
+    }
+
+    await logAudit({
+      institutionId,
+      action: 'correct_check_in',
+      entityType: 'attendance',
+      entityId: record.id,
+      details: {
+        staff: `${record.staff_id} ${record.first_name} ${record.last_name}`,
+        date: record.day,
+        from: record.old_time,
+        to: time,
+        wasLate: record.is_late,
+        isLate,
+        reason,
+      },
+      performedBy: req.user.id,
+      ipAddress: req.ip,
+    });
+
+    res.json(updated.rows[0]);
+  } catch (err) {
+    console.error('Correct sign-in time error:', err);
     res.status(500).json({ error: 'Server error' });
   }
 };

@@ -12,7 +12,16 @@ const actionLabels = {
   bulk_import: 'Bulk Import',
   review_leave: 'Reviewed Leave',
   auto_suspend: 'Auto-Suspended',
+  correct_check_in: 'Corrected Sign-in',
 };
+
+/** Plain-language line for a sign-in correction, so the change reads at a glance. */
+function correctionText(details) {
+  const d = typeof details === 'string' ? (() => { try { return JSON.parse(details); } catch { return null; } })() : details;
+  if (!d || !d.from) return null;
+  return `${d.staff || 'Staff'}, ${d.date}: sign-in changed from ${d.from} to ${d.to}`
+    + ` (${d.wasLate ? 'was late' : 'was on time'}, now ${d.isLate ? 'late' : 'on time'}). Reason: ${d.reason || '-'}`;
+}
 
 const actionColors = {
   create_staff: '#27ae60',
@@ -22,6 +31,7 @@ const actionColors = {
   bulk_import: '#8e44ad',
   review_leave: '#2980b9',
   auto_suspend: '#e67e22',
+  correct_check_in: '#d35400',
 };
 
 const styles = {
@@ -88,6 +98,7 @@ export default function AuditLog() {
               <option value="bulk_import">Bulk Import</option>
               <option value="review_leave">Reviewed Leave</option>
               <option value="auto_suspend">Auto-Suspended</option>
+              <option value="correct_check_in">Corrected Sign-in</option>
             </select>
           </div>
 
@@ -108,7 +119,8 @@ export default function AuditLog() {
                 </div>
                 {log.details && (
                   <div style={{ fontSize: '12px', color: '#7f8c8d', marginTop: '4px', background: '#f8f9fa', padding: '6px 8px', borderRadius: '4px' }}>
-                    {typeof log.details === 'string' ? log.details : JSON.stringify(log.details).slice(0, 200)}
+                    {(log.action === 'correct_check_in' && correctionText(log.details))
+                      || (typeof log.details === 'string' ? log.details : JSON.stringify(log.details).slice(0, 200))}
                   </div>
                 )}
               </div>

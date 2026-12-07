@@ -271,6 +271,11 @@ async function runAutoMigration(client) {
     `ALTER TABLE institutions ADD COLUMN IF NOT EXISTS require_checkin_biometric BOOLEAN NOT NULL DEFAULT true`,
     `ALTER TABLE attendance_records ADD COLUMN IF NOT EXISTS check_in_selfie VARCHAR(12)`,
     `ALTER TABLE attendance_records ADD COLUMN IF NOT EXISTS check_in_biometric VARCHAR(12)`,
+    // Admin corrections of a sign-in time: the phone's time is kept, with who changed it and why
+    `ALTER TABLE attendance_records ADD COLUMN IF NOT EXISTS original_check_in_time TIMESTAMP`,
+    `ALTER TABLE attendance_records ADD COLUMN IF NOT EXISTS corrected_by UUID`,
+    `ALTER TABLE attendance_records ADD COLUMN IF NOT EXISTS corrected_at TIMESTAMP`,
+    `ALTER TABLE attendance_records ADD COLUMN IF NOT EXISTS correction_reason TEXT`,
     `CREATE TABLE IF NOT EXISTS attendance_selfies (
       id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
       institution_id UUID NOT NULL REFERENCES institutions(id) ON DELETE CASCADE,

@@ -142,6 +142,8 @@ export const getTodaySummary = (params) => api.get('/reports/today-summary', { p
 export const getAttendanceReport = (params) => api.get('/reports/attendance', { params });
 export const getRealTimeAttendance = (params) => api.get('/reports/realtime', { params });
 export const getCheckInSelfie = (recordId) => api.get(`/attendance/records/${recordId}/selfie`, { responseType: 'blob' });
+// Admin: { time: 'HH:MM', reason }
+export const correctCheckInTime = (recordId, data) => api.put(`/attendance/records/${recordId}/check-in-time`, data);
 export const getWeeklySummary = (params) => api.get('/reports/weekly-summary', { params });
 export const getWeeklyBreakdown = (params) => api.get('/reports/weekly-breakdown', { params });
 export const getAbsenceReport = (params) => api.get('/reports/absence', { params });
