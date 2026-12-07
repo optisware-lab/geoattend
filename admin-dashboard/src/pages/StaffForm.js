@@ -42,6 +42,8 @@ export default function StaffForm() {
   const [qrCode, setQrCode] = useState(null);
   const [loading, setLoading] = useState(false);
   const [idPrefix, setIdPrefix] = useState('');
+  // Google account the staff member signs in with, and the email it was linked under
+  const [googleLink, setGoogleLink] = useState({ linked: false, email: '' });
 
   useEffect(() => {
     if (!isEdit) {
@@ -64,6 +66,7 @@ export default function StaffForm() {
           hourlyRate: s.hourly_rate !== null && s.hourly_rate !== undefined ? s.hourly_rate : '',
           gender: s.gender || '',
         });
+        setGoogleLink({ linked: !!s.google_linked, email: s.email || '' });
       }).catch(() => toast.error('Failed to load staff'));
 
       getStaffQRCode(id).then(r => setQrCode(r.data.qrCode)).catch(() => {});
@@ -138,6 +141,17 @@ export default function StaffForm() {
             <div style={styles.field}>
               <label style={styles.label}>Email</label>
               <input style={styles.input} name="email" type="email" value={form.email} onChange={handleChange} />
+              {googleLink.linked && (() => {
+                const newEmail = form.email.trim().toLowerCase();
+                const moving = newEmail !== '' && newEmail !== googleLink.email.toLowerCase();
+                return (
+                <span style={{ fontSize: 11, color: moving ? '#c0392b' : '#95a5a6' }}>
+                  {moving
+                    ? 'Saving a new email unlinks the old Google account. The staff member then signs in with Google using this new email.'
+                    : 'Signs in with Google. To move them to another Google account, enter that account\'s email here.'}
+                </span>
+                );
+              })()}
             </div>
             <div style={styles.field}>
               <label style={styles.label}>Phone</label>

@@ -196,6 +196,11 @@ exports.updateStaff = async (req, res) => {
         hourly_rate = CASE WHEN $10 THEN $9::numeric ELSE hourly_rate END,
         gender = CASE WHEN $13 THEN $12::varchar ELSE gender END,
         counts_in_attendance = CASE WHEN $15 THEN $14::boolean ELSE counts_in_attendance END,
+        -- A new email unlinks the old Google account, so the staff member can
+        -- sign in with Google using the new address (it links by email).
+        google_id = CASE WHEN NULLIF(TRIM($3::varchar), '') IS NOT NULL
+                          AND LOWER(TRIM($3::varchar)) <> LOWER(COALESCE(email, ''))
+                         THEN NULL ELSE google_id END,
         updated_at = NOW()
        WHERE id = $11
        RETURNING id, staff_id, first_name, last_name, email, phone, department, position, role, is_active, hourly_rate, gender, counts_in_attendance, updated_at`,
