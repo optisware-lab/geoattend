@@ -122,15 +122,22 @@ export default function Settings() {
 
   const saveRules = async () => {
     try {
-      await updateAttendanceRules({
+      const { data } = await updateAttendanceRules({
         workStartTime: rules.work_start_time,
         workEndTime: rules.work_end_time,
-        lateThresholdMinutes: parseInt(rules.late_threshold_minutes, 10),
+        // 0 is a real value ("late from the start time"), so don't let it fall back
+        lateThresholdMinutes: Math.max(0, parseInt(rules.late_threshold_minutes, 10) || 0),
         earlyDepartureMinutes: parseInt(rules.early_departure_minutes, 10),
         workingDays: rules.working_days,
         overtimeMultiplier: rules.overtime_multiplier ? parseFloat(rules.overtime_multiplier) : 1.5,
       });
-      toast.success('Attendance rules saved');
+      // The new rules are applied at once to everyone already signed in today
+      const { nowLate = 0, nowOnTime = 0 } = data?.todayRelabelled || {};
+      const changes = [
+        nowOnTime ? `${nowOnTime} now on time` : null,
+        nowLate ? `${nowLate} now late` : null,
+      ].filter(Boolean).join(', ');
+      toast.success(changes ? `Attendance rules saved. Today's sign-ins updated: ${changes}.` : 'Attendance rules saved');
     } catch { toast.error('Failed to save'); }
   };
 
@@ -255,8 +262,8 @@ export default function Settings() {
           </div>
           <div style={styles.field}>
             <label style={styles.label}>Late Threshold (minutes after start)</label>
-            <input style={styles.input} type="number" value={rules.late_threshold_minutes || ''} onChange={e => setRules(p => ({ ...p, late_threshold_minutes: e.target.value }))} />
-            <span style={styles.hint}>Staff arriving this many minutes after start time are marked late</span>
+            <input style={styles.input} type="number" min="0" value={rules.late_threshold_minutes ?? ''} onChange={e => setRules(p => ({ ...p, late_threshold_minutes: e.target.value }))} />
+            <span style={styles.hint}>Staff arriving more than this many minutes after start time are marked late. Saving also updates everyone already signed in today.</span>
           </div>
           <div style={styles.field}>
             <label style={styles.label}>Early Departure (minutes before end)</label>
