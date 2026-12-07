@@ -6,6 +6,7 @@ const bcrypt = require('bcryptjs');
 const { generateInstitutionQR } = require('../utils/qrcode');
 const { logAudit } = require('../middleware/audit');
 const { dayKey } = require('../utils/dateFormat');
+const { relabelTodayLate } = require('../utils/lateFlags');
 const { encrypt, decrypt, decryptSafe, isEncrypted } = require('../utils/credentialsCrypto');
 const {
   ensureTrialSubscription,
@@ -621,28 +622,10 @@ exports.updateAttendanceRules = async (req, res) => {
     );
 
     // A new start time or late threshold applies at once to everyone who has
-    // already signed in today (same rule as sign-in: late once past start +
-    // threshold). Earlier days are left alone so past reports don't change.
-    const relabelled = await req.tenantDb.query(
-      `UPDATE attendance_records ar
-          SET is_late = ar.check_in_time > ar.date + r.work_start_time
-                        + make_interval(mins => COALESCE(r.late_threshold_minutes, 0))
-         FROM attendance_rules r, staff s
-        WHERE r.institution_id = $1 AND r.member_type = 'staff'
-          AND ar.institution_id = $1 AND ar.date = CURRENT_DATE
-          AND s.id = ar.staff_uuid AND s.member_type = 'staff'
-          AND r.work_start_time IS NOT NULL
-          AND ar.is_late IS DISTINCT FROM (ar.check_in_time > ar.date + r.work_start_time
-                        + make_interval(mins => COALESCE(r.late_threshold_minutes, 0)))
-        RETURNING ar.is_late`,
-      [institutionId]
-    );
-    const nowLate = relabelled.rows.filter((row) => row.is_late).length;
+    // already signed in today
+    const todayRelabelled = await relabelTodayLate(req.tenantDb, institutionId);
 
-    res.json({
-      ...result.rows[0],
-      todayRelabelled: { nowLate, nowOnTime: relabelled.rows.length - nowLate },
-    });
+    res.json({ ...result.rows[0], todayRelabelled });
   } catch (err) {
     console.error('Update attendance rules error:', err);
     res.status(500).json({ error: 'Server error' });

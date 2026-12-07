@@ -3,6 +3,17 @@ const excel4node = require('excel4node');
 const { formatDate, formatDateRange, formatTime, dayKey } = require('../utils/dateFormat');
 const { loadAttendanceData, buildWeeklyBreakdown, buildAbsenceReport } = require('../services/attendanceSummary');
 const { renderAttendancePdf, renderAbsencePdf } = require('../services/attendancePdf');
+const { relabelTodayLate } = require('../utils/lateFlags');
+
+// Today's late marks follow the current rules even if they changed after
+// people signed in. A failure here must not stop the page from loading.
+async function syncTodayLate(req, institutionId) {
+  try {
+    await relabelTodayLate(req.tenantDb, institutionId);
+  } catch (err) {
+    console.error('Relabel today late error:', err.message);
+  }
+}
 
 // Longest period a report can cover (a full school year fits)
 const MAX_RANGE_DAYS = 366;
@@ -58,6 +69,7 @@ exports.getDashboardStats = async (req, res) => {
   try {
     const institutionId = req.user.institution_id;
     const today = new Date().toISOString().split('T')[0];
+    await syncTodayLate(req, institutionId);
 
     const [totalStaff, presentToday, lateToday, absentToday] = await Promise.all([
       req.tenantDb.query("SELECT COUNT(*) FROM staff WHERE institution_id = $1 AND member_type = 'staff' AND counts_in_attendance AND is_active = true", [institutionId]),
@@ -102,6 +114,7 @@ exports.getTodaySummary = async (req, res) => {
   try {
     const institutionId = req.user.institution_id;
     const today = new Date().toISOString().split('T')[0];
+    await syncTodayLate(req, institutionId);
 
     const [presentToday, lateToday, absentToday] = await Promise.all([
       req.tenantDb.query(
@@ -241,6 +254,7 @@ exports.getRealTimeAttendance = async (req, res) => {
   try {
     const institutionId = req.user.institution_id;
     const today = new Date().toISOString().split('T')[0];
+    await syncTodayLate(req, institutionId);
 
     const result = await req.tenantDb.query(
       `SELECT ar.*, s.staff_id, s.first_name, s.last_name, s.department, s.position, s.profile_photo_url
