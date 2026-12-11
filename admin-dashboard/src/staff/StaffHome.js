@@ -106,6 +106,65 @@ function androidBrowser() {
   return 'your browser';
 }
 
+/**
+ * The iPhone browser this page is open in. On iPhone every browser needs its
+ * own location permission (Location Services lists Safari Websites, Chrome,
+ * Firefox... separately), so Safari's steps do nothing in Chrome.
+ */
+function iosBrowser() {
+  if (/CriOS\//.test(UA)) return 'Chrome';
+  if (/FxiOS\//.test(UA)) return 'Firefox';
+  if (/EdgiOS\//.test(UA)) return 'Edge';
+  if (/OPiOS\/|OPT\//.test(UA)) return 'Opera';
+  if (/GSA\//.test(UA)) return 'Google';
+  if (/DuckDuckGo/i.test(UA)) return 'DuckDuckGo';
+  return 'Safari';
+}
+
+/**
+ * Opens this page in Safari from another iPhone browser or an in-app browser
+ * (x-safari-https: works on iOS 17+). The link is copied first, so on older
+ * iPhones it can be pasted into Safari instead.
+ */
+function openInSafari() {
+  const { host, pathname, search, href } = window.location;
+  try { navigator.clipboard?.writeText(href); } catch { /* ignore */ }
+  window.location.href = `x-safari-https://${host}${pathname}${search}`;
+}
+
+/** iPhone: what is blocking location, by browser, most likely cause first. */
+function iosBlockedHelp() {
+  if (IN_APP_BROWSER) {
+    return {
+      text: 'This page is open inside another app (like Facebook or Instagram), which can\'t share your location. '
+        + 'Tap "Open in Safari" below and sign in there.',
+      offer: 'safari',
+    };
+  }
+  const browser = iosBrowser();
+  if (browser !== 'Safari') {
+    return {
+      text: `Your iPhone's location is on, but it is not shared with ${browser}. To fix it:\n`
+        + `1. Settings > Privacy & Security > Location Services > ${browser} > "While Using the App".\n`
+        + '2. Come back here, tap "Reload and try again", and tap Allow when asked.\n\n'
+        + 'Or tap "Open in Safari" below and sign in there.',
+      offer: 'safari',
+    };
+  }
+  const homeScreenApp = window.navigator.standalone === true;
+  return {
+    text: 'Your iPhone\'s location is on, but it is not shared with this site. Check these in order:\n'
+      + '1. Settings > Privacy & Security > Location Services > Safari Websites > "While Using the App" (not "Never").\n'
+      + '2. Settings > Apps > Safari > Location (under "Settings for Websites") > "Ask" or "Allow" (not "Deny"). On older iPhones: Settings > Safari > Location.\n'
+      + (homeScreenApp
+        ? '3. Close this app fully (swipe it up in the app switcher), open it again and tap Allow.'
+        : '3. In Safari tap "aA" (left of the web address) > Website Settings > Location > Allow.\n'
+          + '4. Come back here, tap "Reload and try again", and tap Allow when asked.')
+      + '\n\nStill blocked? Settings > Screen Time > Content & Privacy Restrictions > Location Services must be set to "Allow Changes".',
+    offer: null,
+  };
+}
+
 /** Opens this same page in Chrome from any Android browser or in-app browser. */
 function openInChrome() {
   const { host, pathname, search, href } = window.location;
@@ -125,21 +184,11 @@ async function sitePermissionState() {
  * on" in the phone's quick settings does not mean the browser may use it.
  */
 async function blockedHelp() {
-  if (IS_IOS_UA) {
-    return {
-      text: IN_APP_BROWSER
-        ? 'Location is blocked inside this app\'s browser. Open this page in Safari (tap the share or ⋯ menu > "Open in Safari"), then sign in there.'
-        : 'Your phone\'s location is on, but Safari is blocking it for this site. To allow it:\n'
-          + '1. Settings > Privacy & Security > Location Services > Safari Websites > "While Using the App".\n'
-          + '2. In Safari, tap "aA" in the address bar > Website Settings > Location > Allow.\n'
-          + '3. Come back and tap "Reload and try again".',
-      chrome: false,
-    };
-  }
+  if (IS_IOS_UA) return iosBlockedHelp();
   if (!IS_ANDROID) {
     return {
       text: 'Location is blocked for this site. Click the icon left of the web address, allow Location, then tap "Reload and try again".',
-      chrome: false,
+      offer: null,
     };
   }
 
@@ -148,7 +197,7 @@ async function blockedHelp() {
     return {
       text: 'This page is open inside another app (like Facebook or WhatsApp), and that app does not share your location. '
         + 'Tap "Open in Chrome" below and sign in there.',
-      chrome: true,
+      offer: 'chrome',
     };
   }
   if (!['Chrome', 'Samsung Internet', 'Edge', 'Firefox'].includes(browser)) {
@@ -156,7 +205,7 @@ async function blockedHelp() {
       text: `${browser === 'your browser' ? 'This browser' : browser} is not sharing your location with this site. `
         + 'Tap "Open in Chrome" below and sign in there.\n'
         + `If you want to stay in ${browser}: phone Settings > Apps > ${browser} > Permissions > Location > "Allow only while using the app", then tap "Reload and try again".`,
-      chrome: true,
+      offer: 'chrome',
     };
   }
 
@@ -169,7 +218,7 @@ async function blockedHelp() {
     // The question was closed without an answer: asking again (on a tap) works
     return {
       text: `Location was not allowed. Tap "Refresh location" below and choose Allow.\n\nNo question appears? ${appSteps}`,
-      chrome: false,
+      offer: null,
       ask: true,
     };
   }
@@ -178,7 +227,7 @@ async function blockedHelp() {
     text: siteBlocked
       ? `Your phone's location is on, but ${browser} has blocked it for this site. To fix it:\n1. ${siteSteps}\n2. Tap "Reload and try again" and choose Allow.\n\nStill blocked? ${appSteps}`
       : `Your phone's location is on, but Android is not letting ${browser} use it. To fix it:\n1. ${appSteps}\n2. Come back here and tap "Reload and try again".\n\nStill blocked? ${siteSteps}`,
-    chrome: browser !== 'Chrome',
+    offer: browser !== 'Chrome' ? 'chrome' : null,
   };
 }
 
@@ -213,7 +262,7 @@ async function getLocation() {
     const help = denied ? await blockedHelp() : null;
     const e = new Error(help ? help.text : 'Could not get your location. Make sure Location is on, move near a window or outside, then tap "Refresh location".');
     e.denied = denied && !help?.ask; // "ask" keeps the Refresh button, which asks again
-    e.offerChrome = !!help?.chrome;
+    e.offer = help?.offer || null; // 'chrome' | 'safari': show an "Open in ..." button
     throw e;
   }
 }
@@ -383,7 +432,15 @@ function CheckInTab({ user, institution, status, statusError, onRetryStatus, rec
             {locationDenied === 'chrome' && (
               <button type="button" style={{ ...st.outlineBtn, width: 'auto', flex: 1, padding: '10px 14px', fontSize: 14 }} onClick={openInChrome}>Open in Chrome</button>
             )}
+            {locationDenied === 'safari' && (
+              <button type="button" style={{ ...st.outlineBtn, width: 'auto', flex: 1, padding: '10px 14px', fontSize: 14 }} onClick={openInSafari}>Open in Safari</button>
+            )}
             <button type="button" style={{ ...st.outlineBtn, width: 'auto', flex: 1, padding: '10px 14px', fontSize: 14 }} onClick={() => window.location.reload()}>Reload and try again</button>
+            {locationDenied === 'safari' && (
+              <div style={{ flexBasis: '100%', fontSize: 12, color: C.textMuted }}>
+                Safari didn't open? The link is copied: open Safari, paste it in the address bar and go.
+              </div>
+            )}
           </div>
         ) : !(locationAsk && distance == null) && (
           <button type="button" style={st.textLink} onClick={onRefreshLocation}>Refresh location</button>
@@ -837,7 +894,7 @@ export default function StaffHome({ onSignOut }) {
   const [pending, setPending] = useState(() => queueLength(userId));
   const [location, setLocation] = useState(null);
   const [locationError, setLocationError] = useState('');
-  const [locationDenied, setLocationDenied] = useState(false); // false | true | 'chrome' (also offer Open in Chrome)
+  const [locationDenied, setLocationDenied] = useState(false); // false | true | 'chrome' | 'safari' (also offer "Open in ...")
   const [locationAsk, setLocationAsk] = useState(false); // site may ask: wait for a tap
   const locationDeniedRef = useRef(false);
   locationDeniedRef.current = locationDenied;
@@ -987,7 +1044,7 @@ export default function StaffHome({ onSignOut }) {
       return loc;
     } catch (err) {
       setLocationError(err.message);
-      setLocationDenied(err.denied ? (err.offerChrome ? 'chrome' : true) : false);
+      setLocationDenied(err.denied ? (err.offer || true) : false);
       return null;
     }
   }, []);
