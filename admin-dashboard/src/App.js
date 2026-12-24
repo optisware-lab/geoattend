@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
-import { ToastContainer } from 'react-toastify';
+import { ToastContainer, toast } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 
 import Login from './pages/Login';
@@ -24,7 +24,8 @@ import { useIsMobile } from './components/ui';
 import { useTableLabels } from './components/tableLabels';
 import { useInstitutionType, clearInstitutionType } from './components/useInstitution';
 
-import { authSession, refreshSession } from './services/api';
+import { authSession, refreshSession, edupulseLogin } from './services/api';
+import { edupulseTicket, redeemTicket } from './edupulse';
 
 /** Leave pages only for businesses; at a school they go back to the dashboard. */
 function LeaveOnly({ children }) {
@@ -41,6 +42,16 @@ function App() {
   useTableLabels();
 
   useEffect(() => {
+    if (edupulseTicket) {
+      // Arriving from EduPulse: whoever used this computer before is signed out first
+      authSession.clear();
+      clearInstitutionType();
+      redeemTicket(edupulseLogin)
+        .then(({ data }) => { authSession.start(data.token, data.user, false); setUser(data.user); })
+        .catch((err) => toast.error(err.response?.data?.error || 'Signing in from EduPulse failed. Go back and try again.', { autoClose: false }))
+        .finally(() => setLoading(false));
+      return;
+    }
     const stored = authSession.user();
     if (stored) {
       setUser(stored);
@@ -77,7 +88,13 @@ function App() {
     boxSizing: 'border-box',
   }), [isMobile]);
 
-  if (loading) return null;
+  if (loading) {
+    return edupulseTicket ? (
+      <p role="status" style={{ padding: '30vh 24px', textAlign: 'center', fontSize: 18 }}>
+        Signing you in from EduPulse... This can take up to a minute the first time each day.
+      </p>
+    ) : null;
+  }
 
   if (!user) {
     return (
