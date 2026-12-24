@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-  session, staffLogin, googleAuth, completeGoogleSignup, registerStaff, forgotPassword, sendResetCode, forgotStaffId, errorMessage, renewSession,
+  session, staffLogin, googleAuth, completeGoogleSignup, registerStaff, forgotPassword, sendResetCode, forgotStaffId, errorMessage, renewSession, edupulseLogin,
 } from './staffApi';
+import { edupulseTicket, redeemTicket } from '../edupulse';
 import GoogleButton from './GoogleButton';
 import StaffHome from './StaffHome';
 
@@ -553,8 +554,21 @@ function SignIn({ onSignedIn }) {
 // ---------- Root ----------
 
 export default function StaffApp() {
+  // Arriving from EduPulse: whoever used this phone before is signed out first
+  const [joining, setJoining] = useState(() => {
+    if (edupulseTicket) session.clear();
+    return !!edupulseTicket;
+  });
   const [signedIn, setSignedIn] = useState(() => !!session.get().token);
   const [notice, setNotice] = useState('');
+
+  useEffect(() => {
+    if (!edupulseTicket) return;
+    redeemTicket(edupulseLogin)
+      .then(({ data }) => { session.save(data); setSignedIn(true); })
+      .catch((err) => setNotice(errorMessage(err, 'Signing in from EduPulse failed. Go back and try again.')))
+      .finally(() => setJoining(false));
+  }, []);
 
   useEffect(() => {
     document.title = 'GeoAttend Staff by Optisware';
@@ -581,6 +595,17 @@ export default function StaffApp() {
       .then((token) => { if (token === null) handleSignOut('You have been logged out. Please log in again.'); })
       .catch(() => {});
   }, [signedIn, handleSignOut]);
+
+  if (joining) {
+    return (
+      <div style={{ ...s.page, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24, textAlign: 'center' }} role="status">
+        <div>
+          <h1 style={s.brand}>Signing you in...</h1>
+          <p style={s.sub}>This can take up to a minute the first time each day.</p>
+        </div>
+      </div>
+    );
+  }
 
   if (!signedIn) {
     return (

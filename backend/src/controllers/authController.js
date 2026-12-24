@@ -953,4 +953,9 @@ exports.register = withSystem(registerHandler);
 exports.forgotPassword = withSystem(forgotPasswordHandler);
 exports.sendResetCode = withSystem(sendResetCodeHandler);
 exports.emailReady = emailReady;
+// Shared with the EduPulse sign-in (edupulseController.js)
+exports.buildAuthPayload = buildAuthPayload;
+exports.getStaffWithInstitution = getStaffWithInstitution;
+exports.logDevice = logDevice;
+exports.findDuplicateSignup = findDuplicateSignup;
 exports.forgotStaffId = withSystem(forgotStaffIdHandler);

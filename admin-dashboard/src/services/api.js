@@ -71,6 +71,7 @@ api.interceptors.response.use(
     const isAuthAttempt =
       url.includes('/auth/login') ||
       url.includes('/auth/register') ||
+      url.includes('/auth/edupulse') ||
       url.includes('/auth/forgot-password');
 
     if (error.response?.status === 401 && !isAuthAttempt) {
@@ -80,6 +81,9 @@ api.interceptors.response.use(
     return Promise.reject(error);
   }
 );
+
+/** Sign-in from EduPulse with its one-time ticket. Long wait: the server may be waking up. */
+export const edupulseLogin = (ticket) => api.post('/auth/edupulse', { ticket }, { timeout: 90000 });
 
 // Auth — omit institutionCode when empty so backend can resolve super_admin (e.g. ADMIN001) across institutions
 export const login = (staffId, password, institutionCode, remember = false) => {

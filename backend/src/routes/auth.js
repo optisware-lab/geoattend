@@ -1,12 +1,16 @@
 const router = require('express').Router();
 const rateLimit = require('express-rate-limit');
 const authController = require('../controllers/authController');
+const edupulseController = require('../controllers/edupulseController');
 const { authenticate, authenticateForRefresh, requireSuperAdmin } = require('../middleware/auth');
 
 router.post('/login', authController.login);
 router.post('/register', authController.register);
 router.post('/google', authController.googleAuth);
 router.post('/google/complete', authController.completeGoogleSignup);
+// Signed by EduPulse's server: one sign-in for both, and who has left
+router.post('/edupulse', edupulseController.signIn);
+router.post('/edupulse/staff-list', edupulseController.staffList);
 // Password reset: a code is emailed first, then the code sets the new password.
 // Limited per account and IP so codes can't be guessed or emails spammed.
 const resetLimiter = rateLimit({

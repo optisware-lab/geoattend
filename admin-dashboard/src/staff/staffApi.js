@@ -27,7 +27,7 @@ api.interceptors.request.use((config) => {
 // When the server says the token ran out, swap it for a fresh one and repeat
 // the request. Requests failing together share one renewal; a network problem
 // never signs anyone out, only the server refusing the account does.
-const PUBLIC_AUTH = ['/auth/login', '/auth/register', '/auth/google', '/auth/forgot-password', '/auth/forgot-staff-id'];
+const PUBLIC_AUTH = ['/auth/login', '/auth/register', '/auth/google', '/auth/edupulse', '/auth/forgot-password', '/auth/forgot-staff-id'];
 let refreshPromise = null;
 
 /** Resolves to a fresh token, or null if the server ended the session. Rejects when offline. */
@@ -112,6 +112,8 @@ export const googleAuth = (idToken, institutionCode) =>
   api.post('/auth/google', { idToken, institutionCode: institutionCode || undefined, ...deviceFields() });
 /** Step 2 for first-time Google users: phone + institution (creates or completes the account). */
 export const completeGoogleSignup = (data) => api.post('/auth/google/complete', { ...data, ...deviceFields() });
+/** Sign-in from EduPulse with its one-time ticket. */
+export const edupulseLogin = (ticket) => api.post('/auth/edupulse', { ticket, ...deviceFields() });
 export const registerStaff = (data) => api.post('/auth/register', data);
 export const sendResetCode = (institutionCode, staffId, email) =>
   api.post('/auth/forgot-password/send-code', { institutionCode, staffId, email });

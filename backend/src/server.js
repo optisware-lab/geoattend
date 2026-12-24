@@ -288,6 +288,13 @@ async function runAutoMigration(client) {
     )`,
     `CREATE UNIQUE INDEX IF NOT EXISTS ux_attendance_selfies_record ON attendance_selfies(attendance_record_id)`,
     `CREATE INDEX IF NOT EXISTS idx_attendance_selfies_created ON attendance_selfies(created_at)`,
+    // One sign-in with EduPulse: who the account belongs to there, whether EduPulse made it an admin or blocked it (left the school), and the sign-in links already used
+    'ALTER TABLE staff ADD COLUMN IF NOT EXISTS edupulse_user_id VARCHAR(64)',
+    'ALTER TABLE staff ADD COLUMN IF NOT EXISTS edupulse_school_id VARCHAR(64)',
+    'ALTER TABLE staff ADD COLUMN IF NOT EXISTS edupulse_admin BOOLEAN NOT NULL DEFAULT false',
+    'ALTER TABLE staff ADD COLUMN IF NOT EXISTS edupulse_blocked BOOLEAN NOT NULL DEFAULT false',
+    'CREATE UNIQUE INDEX IF NOT EXISTS ux_staff_edupulse_user ON staff(edupulse_user_id)',
+    'CREATE TABLE IF NOT EXISTS edupulse_tickets (id VARCHAR(64) PRIMARY KEY, used_at TIMESTAMP NOT NULL DEFAULT NOW())',
   ];
   for (const sql of newTables) {
     try { await client.query(sql); } catch (err) {
